@@ -1,0 +1,64 @@
+name: Jira JPD Monitor
+
+on:
+  schedule:
+    # Daily at 08:00 UTC — adjust to suit your timezone
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+    inputs:
+      jql:
+        description: "Override JQL query (leave blank to use the default)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run — detect changes but do not post to Slack"
+        required: false
+        default: "false"
+
+jobs:
+  monitor:
+    name: Check Jira JPD for changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore state artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: jira-jpd-monitor-state
+          path: .
+        continue-on-error: true
+
+      - name: Run Jira JPD Monitor
+        env:
+          JIRA_BASE_URL: ${{ secrets.JIRA_BASE_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: "C0B8J5H8SHE"
+          JIRA_JQL: ${{ inputs.jql || '' }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          STATE_FILE: jira_jpd_state.json
+        run: python scripts/jira_jpd_monitor.py
+
+      - name: Save state artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jira-jpd-monitor-state
+          path: jira_jpd_state.json
+          retention-days: 30
+          overwrite: true
