@@ -1,0 +1,58 @@
+#
+# Reusable workflow: check that a pull request is one commit with a
+# standard commit message. See pr-commit-check/README.md.
+#
+# Callers use this at @master, with no version pin, so this file keeps a
+# compatibility contract: never rename or remove this file, the job name
+# (it is the required status check name in callers' branch protection),
+# or an input. New inputs need defaults that keep the old behavior.
+#
+name: PR commit check
+on:
+  workflow_call:
+    inputs:
+      accept-legacy-pr-url:
+        description: >-
+          Also accept the old "PR URL:" spelling, and a "PR URL:" line in its
+          own paragraph before the Co-Authored-By lines.
+        type: boolean
+        default: true
+      help-text:
+        description: >-
+          Markdown appended to the failure report, for example how to squash
+          with your team's tools.
+        type: string
+        default: ''
+      actions-ref:
+        description: >-
+          The delphix/actions ref to run the check from. Callers leave this
+          unset; it lets this repository test a change before it merges.
+        type: string
+        default: master
+
+jobs:
+  check:
+    name: General GitHub PR Commit Style Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    concurrency:
+      group: pr-commit-check-${{ github.event.pull_request.number || github.event.merge_group.head_ref || github.run_id }}
+      cancel-in-progress: true
+    steps:
+      - name: Get the check
+        uses: actions/checkout@v7
+        with:
+          repository: delphix/actions
+          ref: ${{ inputs.actions-ref }}
+          path: .delphix-actions
+          sparse-checkout: pr-commit-check
+          persist-credentials: false
+      - name: Check the commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ACCEPT_LEGACY_PR_URL: ${{ inputs.accept-legacy-pr-url }}
+          HELP_TEXT: ${{ inputs.help-text }}
+        run: python3 .delphix-actions/pr-commit-check/check_pr_commit.py
