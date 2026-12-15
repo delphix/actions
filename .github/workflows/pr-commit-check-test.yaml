@@ -1,0 +1,37 @@
+#
+# Tests for the PR commit check. The unit tests cover every rule; the
+# self-check runs the reusable workflow, at this pull request's own
+# version, against this pull request.
+#
+name: PR commit check tests
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [master]
+
+jobs:
+  unit-tests:
+    name: PR commit check unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run the unit tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pytest
+          "$RUNNER_TEMP/venv/bin/python" -m pytest -v pr-commit-check
+
+  self-check:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/pr-commit-check-workflow.yaml
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      actions-ref: ${{ github.event.pull_request.head.sha }}
